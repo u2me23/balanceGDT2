@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Village Finance System - Thai Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;700&display=swap');
+        body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .active-tab { border-bottom: 4px solid #4f46e5; color: #4f46e5; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="pb-20">
+
+    <nav class="bg-white border-b sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4">
+            <div class="flex justify-between h-16 items-center">
+                <span class="text-xl font-bold text-indigo-700"><i class="fas fa-city mr-2"></i>นิติบุคคลหมู่บ้าน</span>
+                <div id="loading" class="hidden text-indigo-500 animate-spin"><i class="fas fa-circle-notch"></i></div>
+            </div>
+            <div class="flex border-t overflow-x-auto no-scrollbar">
+                <button onclick="switchTab('dashboard')" id="tab-dashboard" class="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-50 active-tab transition">แดชบอร์ด</button>
+                <button onclick="switchTab('add')" id="tab-add" class="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-50 transition">เพิ่มรายการ</button>
+                <button onclick="switchTab('setup')" id="tab-setup" class="flex-1 py-3 text-sm font-bold text-slate-500 hover:bg-slate-50 transition">ตั้งค่าระบบ</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-4 mt-6">
+        
+        <div id="content-dashboard" class="tab-content active space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-xs font-bold text-slate-400 uppercase">รายรับรวม</p>
+                    <h2 id="sum-income" class="text-3xl font-black text-emerald-600">฿0.00</h2>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+                    <p class="text-xs font-bold text-slate-400 uppercase">รายจ่ายรวม</p>
+                    <h2 id="sum-expense" class="text-3xl font-black text-rose-600">฿0.00</h2>
+                </div>
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-indigo-100 bg-indigo-50">
+                    <p class="text-xs font-bold text-indigo-400 uppercase">คงเหลือ</p>
+                    <h2 id="sum-balance" class="text-3xl font-black text-indigo-700">฿0.00</h2>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
+                <h3 class="font-bold mb-4 text-slate-700">แนวโน้มรายรับ-รายจ่าย (เปรียบเทียบเดือนต่อเดือน)</h3>
+                <div style="height: 300px;"><canvas id="lineChart"></canvas></div>
+            </div>
+
+            <div class="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="p-6 border-b flex flex-wrap justify-between items-center gap-4">
+                    <h3 class="font-bold text-slate-700">ประวัติรายการ</h3>
+                    <select id="filter-month" onchange="renderDashboardTable()" class="p-2 border rounded-xl text-sm outline-none bg-white">
+                        <option value="all">แสดงทั้งหมด</option>
+                    </select>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-slate-50 text-slate-400 font-bold">
+                            <tr>
+                                <th class="p-4">วันที่ (พ.ศ.)</th>
+                                <th class="p-4">ประเภท/หมวดหมู่</th>
+                                <th class="p-4">หมายเหตุ</th>
+                                <th class="p-4 text-right">จำนวนเงิน</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dash-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="content-add" class="tab-content space-y-6">
+            <div class="bg-white p-6 rounded-3xl shadow-xl border border-indigo-100">
+                <h3 class="text-xl font-bold text-indigo-800 mb-6"><i class="fas fa-edit mr-2"></i>ลงบัญชีรายรับ-รายจ่าย</h3>
+                <form id="trans-form" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="space-y-4">
+                        <label class="block text-sm font-bold text-slate-500">เลือกวันที่ย้อนหลังได้</label>
+                        <input type="date" id="t-date" required class="w-full p-3 bg-slate-50 border rounded-xl outline-none focus:ring-2 focus:ring-indigo-400">
+                        <select id="t-type" onchange="updateCategoryDropdown()" class="w-full p-3 bg-slate-50 border rounded-xl font-bold">
+                            <option value="รายรับ">🟢 รายรับ</option>
+                            <option value="รายจ่าย">🔴 รายจ่าย</option>
+                        </select>
+                        <select id="t-category" required class="w-full p-3 bg-slate-50 border rounded-xl">
+                            <option value="">-- เลือกหมวดหมู่ --</option>
+                        </select>
+                    </div>
+                    <div class="space-y-4">
+                        <label class="block text-sm font-bold text-slate-500">จำนวนเงิน (ใส่จุดทศนิยมได้)</label>
+                        <input type="number" id="t-amount" step="0.01" required placeholder="0.00" class="w-full p-3 bg-slate-50 border rounded-xl font-bold text-indigo-600 text-lg">
+                        <textarea id="t-note" placeholder="หมายเหตุ/รายละเอียดการเบิกจ่าย" class="w-full p-3 bg-slate-50 border rounded-xl h-28 outline-none focus:ring-2 focus:ring-indigo-400"></textarea>
+                    </div>
+                    <button type="submit" class="md:col-span-2 bg-indigo-600 text-white font-bold py-4 rounded-2xl shadow-lg hover:bg-indigo-700 active:scale-95 transition">
+                        <i class="fas fa-save mr-2"></i> บันทึกรายการลงระบบ
+                    </button>
+                </form>
+            </div>
+
+            <div class="bg-white rounded-3xl shadow-sm border overflow-hidden">
+                <h4 class="p-4 bg-slate-50 font-bold text-slate-600 text-sm border-b">10 รายการล่าสุด (จัดการแก้ไข/ลบ)</h4>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <tbody id="edit-table-body" class="divide-y"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="content-setup" class="tab-content space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border">
+                    <h3 class="font-bold text-emerald-600 mb-4"><i class="fas fa-plus-circle mr-2"></i>จัดการหมวดหมู่รายรับ</h3>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="cat-in-name" placeholder="เช่น ค่าส่วนกลาง, ค่าสติกเกอร์..." class="flex-1 p-2 border rounded-xl outline-none">
+                        <button onclick="addCategory('รายรับ')" class="bg-emerald-500 text-white px-4 rounded-xl hover:bg-emerald-600 transition">เพิ่ม</button>
+                    </div>
+                    <ul id="cat-in-list" class="space-y-2"></ul>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border text-rose-600">
+                    <h3 class="font-bold mb-4"><i class="fas fa-minus-circle mr-2"></i>จัดการหมวดหมู่รายจ่าย</h3>
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="cat-ex-name" placeholder="เช่น ค่าไฟฟ้า, ค่ารปภ..." class="flex-1 p-2 border rounded-xl outline-none border-rose-100">
+                        <button onclick="addCategory('รายจ่าย')" class="bg-rose-500 text-white px-4 rounded-xl hover:bg-rose-600 transition">เพิ่ม</button>
+                    </div>
+                    <ul id="cat-ex-list" class="space-y-2"></ul>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbxYBXMwClOL2hpKDfuYOEj3xrIZjPgU1M0Hnf3wdH8LWWQ4eFTKunpLa4vyUrtduIa7Fg/exec";
+        let rawData = { transactions: [], categories: [] };
+        let chartObj = null;
+
+        const formatMoney = (num) => parseFloat(num).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const formatThaiDate = (dateStr) => {
+            const d = new Date(dateStr);
+            return d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        };
+
+        async function apiRequest(payload) {
+            document.getElementById('loading').classList.remove('hidden');
+            try {
+                await fetch(API_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+                await fetchData();
+            } catch (e) { alert("เกิดข้อผิดพลาดในการเชื่อมต่อ!"); }
+            finally { document.getElementById('loading').classList.add('hidden'); }
+        }
+
+        async function fetchData() {
+            document.getElementById('loading').classList.remove('hidden');
+            try {
+                const res = await fetch(API_URL);
+                rawData = await res.json();
+                renderDashboard();
+                renderSetup();
+                updateCategoryDropdown();
+            } catch (e) { console.error("Fetch failed", e); }
+            finally { document.getElementById('loading').classList.add('hidden'); }
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('nav button').forEach(el => el.classList.remove('active-tab'));
+            document.getElementById('content-' + tabId).classList.add('active');
+            document.getElementById('tab-' + tabId).classList.add('active-tab');
+        }
+
+        function renderDashboard() {
+            let incTotal = 0, expTotal = 0;
+            const monthsMap = {}; 
+            const filterObj = document.getElementById('filter-month');
+            const currentVal = filterObj.value;
+            const uniqueMonths = new Set();
+
+            // เรียงลำดับข้อมูลตามวันที่จริง
+            const sortedData = [...rawData.transactions.slice(1)].sort((a,b) => new Date(a[1]) - new Date(b[1]));
+
+            sortedData.forEach(row => {
+                const [id, date, type, cat, amt, note] = row;
+                const d = new Date(date);
+                // กรองรายเดือนสำหรับ Filter และ Graph
+                const monthKey = d.toLocaleString('th-TH', { month: 'short', year: 'numeric' });
+                uniqueMonths.add(monthKey);
+
+                const val = parseFloat(amt);
+                if (type === 'รายรับ') incTotal += val; else expTotal += val;
+
+                if(!monthsMap[monthKey]) monthsMap[monthKey] = { inc: 0, exp: 0 };
+                if(type === 'รายรับ') monthsMap[monthKey].inc += val; else monthsMap[monthKey].exp += val;
+            });
+
+            document.getElementById('sum-income').innerText = `฿${formatMoney(incTotal)}`;
+            document.getElementById('sum-expense').innerText = `฿${formatMoney(expTotal)}`;
+            document.getElementById('sum-balance').innerText = `฿${formatMoney(incTotal - expTotal)}`;
+
+            filterObj.innerHTML = '<option value="all">แสดงทั้งหมด</option>';
+            Array.from(uniqueMonths).forEach(m => {
+                filterObj.innerHTML += `<option value="${m}">${m}</option>`;
+            });
+            filterObj.value = (Array.from(uniqueMonths).includes(currentVal)) ? currentVal : 'all';
+
+            renderDashboardTable();
+            renderLineChart(monthsMap);
+            renderEditTable();
+        }
+
+        function renderDashboardTable() {
+            const filter = document.getElementById('filter-month').value;
+            const body = document.getElementById('dash-table-body');
+            body.innerHTML = '';
+            
+            rawData.transactions.slice(1).reverse().forEach(row => {
+                const [id, date, type, cat, amt, note] = row;
+                const d = new Date(date);
+                const monthKey = d.toLocaleString('th-TH', { month: 'short', year: 'numeric' });
+                
+                if (filter !== 'all' && filter !== monthKey) return;
+
+                body.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition border-b">
+                        <td class="p-4 font-semibold text-slate-500">${formatThaiDate(date)}</td>
+                        <td class="p-4">
+                            <p class="font-bold text-slate-700">${cat}</p>
+                            <p class="text-[10px] uppercase font-bold ${type === 'รายรับ' ? 'text-emerald-500' : 'text-rose-500'}">${type}</p>
+                        </td>
+                        <td class="p-4 text-slate-400 italic text-xs">${note || '-'}</td>
+                        <td class="p-4 text-right font-black ${type === 'รายรับ' ? 'text-emerald-600' : 'text-rose-600'}">
+                            ฿${formatMoney(amt)}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderEditTable() {
+            const body = document.getElementById('edit-table-body');
+            body.innerHTML = '';
+            rawData.transactions.slice(1).reverse().slice(0, 10).forEach(row => {
+                const [id, date, type, cat, amt, note] = row;
+                body.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="p-4">
+                            <div class="font-bold text-slate-700">${cat}</div>
+                            <div class="text-slate-400">${formatThaiDate(date)}</div>
+                        </td>
+                        <td class="p-4 text-right font-bold text-slate-600">฿${formatMoney(amt)}</td>
+                        <td class="p-4 text-right">
+                            <button onclick="deleteTrans('${id}')" class="text-rose-500 hover:text-rose-700 p-2 transition">
+                                <i class="fas fa-trash-alt"></i> ลบ
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function renderLineChart(monthsMap) {
+            const ctx = document.getElementById('lineChart').getContext('2d');
+            const labels = Object.keys(monthsMap);
+            const incData = labels.map(l => monthsMap[l].inc);
+            const expData = labels.map(l => monthsMap[l].exp);
+
+            if(chartObj) chartObj.destroy();
+            chartObj = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        { label: 'รายรับ (฿)', data: incData, borderColor: '#10b981', backgroundColor: '#10b98122', tension: 0.3, fill: true },
+                        { label: 'รายจ่าย (฿)', data: expData, borderColor: '#ef4444', backgroundColor: '#ef444422', tension: 0.3, fill: true }
+                    ]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false,
+                    plugins: { legend: { labels: { font: { family: 'Sarabun', weight: 'bold' } } } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        function renderSetup() {
+            const inList = document.getElementById('cat-in-list');
+            const exList = document.getElementById('cat-ex-list');
+            inList.innerHTML = ''; exList.innerHTML = '';
+            
+            rawData.categories.forEach(row => {
+                const [type, name] = row;
+                const li = `<li class="flex justify-between items-center p-3 bg-slate-50 rounded-xl mb-1 text-sm font-bold shadow-sm">
+                                <span>${name}</span>
+                                <button onclick="deleteCat('${type}', '${name}')" class="text-rose-400 hover:text-rose-600 transition p-1"><i class="fas fa-trash"></i></button>
+                            </li>`;
+                if(type === 'รายรับ') inList.innerHTML += li; else exList.innerHTML += li;
+            });
+        }
+
+        function updateCategoryDropdown() {
+            const type = document.getElementById('t-type').value;
+            const drop = document.getElementById('t-category');
+            drop.innerHTML = '<option value="">-- เลือกหมวดหมู่ --</option>';
+            rawData.categories.forEach(row => {
+                if(row[0] === type) drop.innerHTML += `<option value="${row[1]}">${row[1]}</option>`;
+            });
+        }
+
+        document.getElementById('trans-form').onsubmit = e => {
+            e.preventDefault();
+            apiRequest({
+                action: "addTransaction",
+                date: document.getElementById('t-date').value,
+                type: document.getElementById('t-type').value,
+                category: document.getElementById('t-category').value,
+                amount: document.getElementById('t-amount').value,
+                note: document.getElementById('t-note').value
+            });
+            e.target.reset();
+            setDefaultDate();
+        };
+
+        function addCategory(type) {
+            const name = document.getElementById(type === 'รายรับ' ? 'cat-in-name' : 'cat-ex-name').value;
+            if(!name) return;
+            apiRequest({ action: "addCategory", type, name });
+            document.getElementById(type === 'รายรับ' ? 'cat-in-name' : 'cat-ex-name').value = '';
+        }
+
+        function deleteCat(type, name) { if(confirm(`ยืนยันการลบหมวดหมู่ "${name}"?`)) apiRequest({ action: "deleteCategory", type, name }); }
+        function deleteTrans(id) { if(confirm('ต้องการลบรายการบัญชีนี้ใช่หรือไม่?')) apiRequest({ action: "deleteTransaction", id }); }
+
+        function setDefaultDate() { 
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            document.getElementById('t-date').value = `${year}-${month}-${day}`;
+        }
+
+        setDefaultDate();
+        fetchData();
+    </script>
+</body>
+</html>
